@@ -1,0 +1,12 @@
+node_modules/
+.npm-cache/
+artifacts/
+cache/
+dist/
+web/dist/
+.env
+.env.*
+!.env.example
+runtime/
+coverage/
+.DS_Store
