@@ -2,6 +2,14 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserProvider, Contract, formatEther, parseEther } from "ethers";
 import "./style.css";
+import {
+  transactionRole,
+  withLocalNonce,
+  walletErrorMessage,
+  authorizedAddress,
+  requireAuthorized,
+  type Role,
+} from "./walletRoles";
 declare global {
   interface Window {
     ethereum?: any;
@@ -29,9 +37,21 @@ async function api(path: string, data?: any, token?: string) {
   if (!r.ok) throw Object.assign(Error(j.error), { status: r.status });
   return j;
 }
+type View = "customer" | "provider" | "demo";
+function currentView(): View {
+  const hash = window.location.hash.slice(1);
+  return hash === "customer" || hash === "provider" ? hash : "demo";
+}
 function App() {
+  const [view, setView] = useState<View>(currentView);
+  useEffect(() => {
+    const update = () => setView(currentView());
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
   const [state, setState] = useState<any>(null),
-    [account, setAccount] = useState(""),
+    [accounts, setAccounts] = useState<string[]>([]),
+    [customerChoice, setCustomerChoice] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -39,6 +59,19 @@ function App() {
     [access, setAccess] = useState<Record<string, string>>({});
   const [txs, setTxs] = useState<string[]>([]),
     [recipient, setRecipient] = useState("");
+  const providerAddress = state?.deployment.roles.provider || "";
+  const providerAccount = authorizedAddress(accounts, providerAddress);
+  const customers = accounts.filter(
+    (a) => a.toLowerCase() !== providerAddress.toLowerCase(),
+  );
+  const account =
+    authorizedAddress(customers, customerChoice) ||
+    authorizedAddress(customers, state?.deployment.roles.customer || "") ||
+    customers[0] ||
+    "";
+  useEffect(() => {
+    setAccess({});
+  }, [account]);
   async function refresh() {
     try {
       setState(await api("state"));
@@ -49,26 +82,41 @@ function App() {
   useEffect(() => {
     void refresh();
     const t = setInterval(refresh, 1500);
-    const reset = () => {
-      setAccount("");
+    let active = true,
+      revision = 0;
+    const changed = (next: string[]) => {
+      revision++;
+      setAccounts(next);
       setAdminToken("");
       setAccess({});
-      setNotice("钱包账户或网络已变化，请重新连接。");
     };
-    window.ethereum?.on("accountsChanged", reset);
+    const reset = () => changed([]);
+    const initialRevision = revision;
+    window.ethereum
+      ?.request({ method: "eth_accounts" })
+      .then((next: string[]) => {
+        if (active && initialRevision === revision) changed(next);
+      })
+      .catch(() => {});
+    window.ethereum?.on("accountsChanged", changed);
     window.ethereum?.on("chainChanged", reset);
+    window.ethereum?.on("disconnect", reset);
     return () => {
+      active = false;
       clearInterval(t);
-      window.ethereum?.removeListener("accountsChanged", reset);
+      window.ethereum?.removeListener("accountsChanged", changed);
       window.ethereum?.removeListener("chainChanged", reset);
+      window.ethereum?.removeListener("disconnect", reset);
     };
   }, []);
-  async function wallet() {
+  async function wallet(role: Role = "customer") {
     if (!window.ethereum) throw Error("请安装 MetaMask，并连接本地开发链。");
+    const address = await requireAuthorized(
+      window.ethereum,
+      role === "provider" ? providerAccount : account,
+    );
     const p = new BrowserProvider(window.ethereum);
-    if ((await p.getNetwork()).chainId !== 31337n)
-      throw Error("请切换到本地链 31337");
-    return p.getSigner();
+    return p.getSigner(address);
   }
   async function action(fn: () => Promise<void>) {
     setBusy(true);
@@ -82,7 +130,7 @@ function App() {
         setAdminToken("");
         setAccess({});
         setError("签名会话已失效，请再次点击操作以重新签名。");
-      } else setError(e.shortMessage || e.message);
+      } else setError(walletErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -108,31 +156,50 @@ function App() {
         ],
       });
     }
-    await window.ethereum.request({ method: "eth_requestAccounts" });
-    setAccount(await (await wallet()).getAddress());
+    await window.ethereum.request({
+      method: "wallet_requestPermissions",
+      params: [{ eth_accounts: {} }],
+    });
+    const next: string[] = await window.ethereum.request({
+      method: "eth_accounts",
+    });
+    setAccounts(next);
+    setAdminToken("");
+    setAccess({});
+    setNotice("授权已更新。请确认下方客户与服务商两张身份卡均已就绪。");
   }
   async function tx(method: string, args: any[] = []) {
-    const signer = await wallet();
+    const role = transactionRole(method);
+    const signer = await wallet(role);
+    setNotice(
+      `${role === "provider" ? "服务商" : "客户"}正在签名：${await signer.getAddress()}`,
+    );
     const c = new Contract(state.deployment.address, state.abi, signer);
-    const sent = await c[method](...args);
+    const nonceHex = await signer.provider.send("eth_getTransactionCount", [
+      await signer.getAddress(),
+      "pending",
+    ]);
+    const callArgs = withLocalNonce(
+      args,
+      c.getFunction(method).fragment.inputs.length,
+      Number(BigInt(nonceHex)),
+    );
+    const sent = await c[method](...callArgs);
     setNotice("等待交易确认…");
     await sent.wait();
     setTxs((x) => [sent.hash, ...x].slice(0, 8));
     setNotice("交易已确认");
   }
   async function login(scope: string, orderId = 0) {
-    const signer = await wallet(),
+    const signer = await wallet(scope === "control" ? "provider" : "customer"),
       address = await signer.getAddress();
     const q = await api("auth/challenge", { address, scope, orderId });
     const signature = await signer.signMessage(q.message);
     return (await api("auth/verify", { nonce: q.nonce, signature })).token;
   }
-  const provider =
-    account &&
-    state &&
-    account.toLowerCase() === state.deployment.roles.provider.toLowerCase();
+  const provider = !!providerAccount;
   return (
-    <main>
+    <main className={"view-" + view}>
       <header>
         <div>
           <div className="eyebrow">FTEC5520A · LOCAL PROTOTYPE</div>
@@ -142,14 +209,68 @@ function App() {
           <p>承诺先锁定，退款按规则执行。</p>
         </div>
         <button disabled={busy} onClick={() => action(connect)}>
-          {account
-            ? account.slice(0, 6) + "…" + account.slice(-4)
-            : "连接 MetaMask"}
+          授权两个角色 / 更新账户
         </button>
       </header>
       <div className="banner">
         本地测试链 · 模拟 AI API · 单一 Oracle · 模拟 ETH 无真实价值
       </div>
+      <nav className="view-tabs" aria-label="演示视图">
+        <a
+          href="#customer"
+          aria-current={view === "customer" ? "page" : undefined}
+        >
+          客户页面
+        </a>
+        <a
+          href="#provider"
+          aria-current={view === "provider" ? "page" : undefined}
+        >
+          服务商页面
+        </a>
+        <a href="#demo" aria-current={view === "demo" ? "page" : undefined}>
+          双栏演示
+        </a>
+      </nav>
+      <div className="role-wallets">
+        <div className="identity">
+          <strong>客户签名账户 · {account ? "已就绪" : "未授权"}</strong>
+          <label>
+            选择客户账户
+            <select
+              aria-label="客户签名账户"
+              disabled={busy || !customers.length}
+              value={account}
+              onChange={(e) => setCustomerChoice(e.target.value)}
+            >
+              {!customers.length && <option value="">请先授权客户账户</option>}
+              {customers.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>购买、取消、调用 API 和领取退款使用此账户。</small>
+        </div>
+        <div className="identity">
+          <strong>服务商签名账户 · {provider ? "已就绪" : "未授权"}</strong>
+          <span>{providerAddress || "正在读取合约角色…"}</span>
+          <small>
+            创建窗口、注资和故障控制使用此账户。
+            {!provider && "请在授权弹窗中同时勾选此账户。"}
+          </small>
+        </div>
+      </div>
+      <p className="muted">
+        同一 MetaMask
+        可授权两个角色；每次操作自动指定对应签名账户，请核对钱包确认弹窗中的地址。无需手动切换当前账户。
+      </p>
+      {busy && (
+        <div className="notice">
+          正在处理操作，请查看 MetaMask 弹窗或等待交易确认。
+        </div>
+      )}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -166,8 +287,8 @@ function App() {
           <p>在项目目录运行 npm run dev，然后连接本地账户。</p>
         </section>
       ) : (
-        <>
-          <div className="metrics">
+        <div className="role-board">
+          <div className="metrics funds-panel">
             {[
               ["合约余额 B", state.balance],
               ["未结算预留 L", state.reserved],
@@ -182,9 +303,12 @@ function App() {
               </div>
             ))}
           </div>
-          <section>
+          <section className="windows-panel">
+            <div className="role-label">
+              {view === "provider" ? "服务运行状态" : "客户 · 购买与使用"}
+            </div>
             <div className="sectionhead">
-              <h2>服务窗口</h2>
+              <h2>{view === "provider" ? "服务窗口监测" : "选择服务套餐"}</h2>
               <span>
                 链上时间 {new Date(state.blockTime * 1000).toLocaleTimeString()}
               </span>
@@ -249,16 +373,21 @@ function App() {
                       未知；颜色含链下观测，最终档位以链上结果为准。
                     </small>
                     <div className="buttons">
-                      <button
-                        disabled={busy || !account || w.phase !== 0}
-                        onClick={() =>
-                          action(() =>
-                            tx("purchase", [w.id, { value: BigInt(w.price) }]),
-                          )
-                        }
-                      >
-                        购买套餐
-                      </button>
+                      {view !== "provider" && (
+                        <button
+                          disabled={busy || !account || w.phase !== 0}
+                          onClick={() =>
+                            action(() =>
+                              tx("purchase", [
+                                w.id,
+                                { value: BigInt(w.price) },
+                              ]),
+                            )
+                          }
+                        >
+                          购买套餐
+                        </button>
+                      )}
                       <button
                         className="secondary"
                         disabled={busy || !account || w.phase !== 2}
@@ -268,7 +397,7 @@ function App() {
                       >
                         触发定案
                       </button>
-                      {provider && (
+                      {provider && view !== "customer" && (
                         <button
                           className="secondary"
                           disabled={busy || w.phase !== 0}
@@ -285,8 +414,9 @@ function App() {
               })}
             </div>
           </section>
-          <section>
-            <h2>订单与退款</h2>
+          <section className="orders-panel">
+            <div className="role-label">客户 · 退款结果</div>
+            <h2>{view === "provider" ? "客户订单记录" : "订单与退款"}</h2>
             {!state.orders.length ? (
               <p className="muted">还没有订单。请导入测试客户账户后购买。</p>
             ) : (
@@ -418,9 +548,10 @@ function App() {
               onChange={(e) => setRecipient(e.target.value)}
             />
           </section>
-          <section>
+          <section className="provider-panel">
+            <div className="role-label">服务商 · 履约与运维</div>
             <div className="sectionhead">
-              <h2>服务商演示控制台</h2>
+              <h2>服务商控制台</h2>
               <span
                 className={"pill " + (state.mode === "normal" ? "p1" : "p4")}
               >
@@ -428,7 +559,12 @@ function App() {
               </span>
             </div>
             <p className="muted">
-              切换服务商账户以注资、创建新窗口和控制模拟故障。控制台只供本地演示使用。
+              {provider
+                ? "服务商已连接：创建窗口后，客户即可购买；服务期间可切换 API 状态。"
+                : "服务商账户尚未授权。点击顶部“授权两个角色”，同时勾选客户与下方服务商账户。"}
+            </p>
+            <p className="mono">
+              服务商账户：{state.deployment.roles.provider}
             </p>
             <div className="buttons">
               <button
@@ -443,7 +579,7 @@ function App() {
                 disabled={busy || !provider}
                 onClick={() =>
                   action(async () => {
-                    const signer = await wallet();
+                    const signer = await wallet("provider");
                     const block = await signer.provider.getBlock("latest");
                     await tx("createWindow", [
                       state.windows[0].serviceId,
@@ -499,32 +635,34 @@ function App() {
               </button>
             </div>
           </section>
-          <section>
-            <h2>运行信息与交易</h2>
-            <p className="mono">
-              链 ID: 31337
-              <br />
-              合约: {state.deployment.address}
-            </p>
+          <section className="details-panel">
             <details>
-              <summary>测试角色地址（私钥不展示）</summary>
-              {Object.entries(state.deployment.roles).map(([k, v]) => (
-                <p className="mono" key={k}>
-                  {k}: {String(v)}
+              <summary>技术详情与交易记录</summary>
+              <p className="mono">
+                链 ID: 31337
+                <br />
+                合约: {state.deployment.address}
+              </p>
+              <details>
+                <summary>测试角色地址（私钥不展示）</summary>
+                {Object.entries(state.deployment.roles).map(([k, v]) => (
+                  <p className="mono" key={k}>
+                    {k}: {String(v)}
+                  </p>
+                ))}
+              </details>
+              {txs.map((t) => (
+                <p className="mono" key={t}>
+                  已确认 {t}
                 </p>
               ))}
-            </details>
-            {txs.map((t) => (
-              <p className="mono" key={t}>
-                已确认 {t}
+              <p className="muted">
+                本地链没有公共区块浏览器。自动交易可在终端日志与 npm run status
+                中核对。
               </p>
-            ))}
-            <p className="muted">
-              本地链没有公共区块浏览器。自动交易可在终端日志与 npm run status
-              中核对。
-            </p>
+            </details>
           </section>
-        </>
+        </div>
       )}
       <footer>
         原型验证的是规则与资金执行。Oracle

@@ -274,3 +274,148 @@ summary {
     grid-template-columns: 1fr;
   }
 }
+
+/* Role-specific presentation; all views share the same chain and wallet session. */
+.view-demo {
+  max-width: 1560px;
+}
+.view-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 22px 0;
+}
+.view-tabs a {
+  padding: 12px 20px;
+  border: 1px solid #cbd9d1;
+  border-radius: 9px;
+  color: #29483f;
+  text-decoration: none;
+  background: white;
+}
+.view-tabs a[aria-current="page"] {
+  background: #1e6759;
+  color: white;
+  border-color: #1e6759;
+}
+.view-tabs a:focus-visible {
+  outline: 3px solid #c69434;
+  outline-offset: 3px;
+}
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 16px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #dce5df;
+}
+.identity span {
+  font:
+    12px ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.identity small {
+  flex-basis: 100%;
+}
+.role-board {
+  display: grid;
+  gap: 18px;
+  margin-top: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "windows" "orders" "details";
+}
+.role-board > section,
+.role-board > .metrics {
+  margin: 0;
+  min-width: 0;
+}
+.windows-panel {
+  grid-area: windows;
+  border-top: 4px solid #327d9b;
+}
+.orders-panel {
+  grid-area: orders;
+  border-top: 4px solid #327d9b;
+}
+.provider-panel {
+  grid-area: provider;
+  border-top: 4px solid #b47c39;
+  align-self: start;
+}
+.funds-panel {
+  grid-area: funds;
+  align-self: start;
+}
+.details-panel {
+  grid-area: details;
+}
+.role-label {
+  color: #32718a;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 15px;
+  letter-spacing: 1px;
+}
+.provider-panel .role-label {
+  color: #986422;
+}
+.view-customer .provider-panel,
+.view-customer .funds-panel {
+  display: none;
+}
+.view-provider .role-board {
+  grid-template-areas: "provider" "funds" "windows" "orders" "details";
+}
+.view-demo .role-board {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas: "windows provider" "orders funds" "details details";
+  align-items: start;
+}
+.view-demo .metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.view-demo .windows {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1000px) {
+  .view-demo .role-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "windows" "provider" "orders" "funds" "details";
+  }
+}
+
+.role-wallets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.role-wallets .identity {
+  min-width: 0;
+  align-content: start;
+}
+.role-wallets label {
+  width: 100%;
+  font-size: 12px;
+}
+.role-wallets select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #cbd9d1;
+  border-radius: 8px;
+  background: white;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+@media (max-width: 720px) {
+  .role-wallets {
+    grid-template-columns: 1fr;
+  }
+}
