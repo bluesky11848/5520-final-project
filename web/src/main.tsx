@@ -15,14 +15,14 @@ declare global {
     ethereum?: any;
   }
 }
-const phaseNames = ["待开始", "服务中", "等待报告", "已定案", "已取消"];
+const phaseNames = ["Scheduled", "Active", "Awaiting Report", "Finalized", "Cancelled"];
 const orderNames = [
-  "生效／待结果",
-  "已结束 · 无退款",
-  "退款待领取",
-  "退款已到账",
+  "Active / Awaiting Result",
+  "Closed · No Refund",
+  "Refund Due",
+  "Refund Paid",
 ];
-const reasons = ["—", "SLA 结果", "数据不足兜底", "取消退款"];
+const reasons = ["—", "SLA Result", "Insufficient Data Fallback", "Cancellation Refund"];
 const amount = (v: any) => Number(formatEther(v || "0")).toFixed(4);
 async function api(path: string, data?: any, token?: string) {
   const r = await fetch("/api/" + path, {
@@ -76,7 +76,7 @@ function App() {
     try {
       setState(await api("state"));
     } catch (e) {
-      setError("无法读取本地服务：" + (e as Error).message);
+      setError("Unable to read local service data: " + (e as Error).message);
     }
   }
   useEffect(() => {
@@ -110,7 +110,7 @@ function App() {
     };
   }, []);
   async function wallet(role: Role = "customer") {
-    if (!window.ethereum) throw Error("请安装 MetaMask，并连接本地开发链。");
+    if (!window.ethereum) throw Error("Please install MetaMask and connect to the local development chain.");
     const address = await requireAuthorized(
       window.ethereum,
       role === "provider" ? providerAccount : account,
@@ -129,14 +129,14 @@ function App() {
       if (e.status === 401) {
         setAdminToken("");
         setAccess({});
-        setError("签名会话已失效，请再次点击操作以重新签名。");
+        setError("Your signing session has expired. Please retry the action to sign in again.");
       } else setError(walletErrorMessage(e));
     } finally {
       setBusy(false);
     }
   }
   async function connect() {
-    if (!window.ethereum) throw Error("请安装 MetaMask。");
+    if (!window.ethereum) throw Error("Please install MetaMask.");
     try {
       await window.ethereum.request({
         method: "wallet_switchEthereumChain",
@@ -166,13 +166,13 @@ function App() {
     setAccounts(next);
     setAdminToken("");
     setAccess({});
-    setNotice("授权已更新。请确认下方客户与服务商两张身份卡均已就绪。");
+    setNotice("Permissions updated. Please confirm that both the customer and provider accounts below are ready.");
   }
   async function tx(method: string, args: any[] = []) {
     const role = transactionRole(method);
     const signer = await wallet(role);
     setNotice(
-      `${role === "provider" ? "服务商" : "客户"}正在签名：${await signer.getAddress()}`,
+      `${role === "provider" ? "Provider" : "Customer"} signing: ${await signer.getAddress()}`,
     );
     const c = new Contract(state.deployment.address, state.abi, signer);
     const nonceHex = await signer.provider.send("eth_getTransactionCount", [
@@ -185,10 +185,10 @@ function App() {
       Number(BigInt(nonceHex)),
     );
     const sent = await c[method](...callArgs);
-    setNotice("等待交易确认…");
+    setNotice("Waiting for transaction confirmation…");
     await sent.wait();
     setTxs((x) => [sent.hash, ...x].slice(0, 8));
-    setNotice("交易已确认");
+    setNotice("Transaction confirmed");
   }
   async function login(scope: string, orderId = 0) {
     const signer = await wallet(scope === "control" ? "provider" : "customer"),
@@ -204,46 +204,46 @@ function App() {
         <div>
           <div className="eyebrow">FTEC5520A · LOCAL PROTOTYPE</div>
           <h1>
-            SLA Lab<span>AI API 服务保障</span>
+            SLA Lab<span>AI API Service Assurance</span>
           </h1>
-          <p>承诺先锁定，退款按规则执行。</p>
+          <p>Terms agreed in advance. Refunds executed by the rules.</p>
         </div>
         <button disabled={busy} onClick={() => action(connect)}>
-          授权两个角色 / 更新账户
+          Authorize Both Roles / Update Accounts
         </button>
       </header>
       <div className="banner">
-        本地测试链 · 模拟 AI API · 单一 Oracle · 模拟 ETH 无真实价值
+        Local test chain · Mock AI API · Single Oracle · Test ETH has no real value
       </div>
-      <nav className="view-tabs" aria-label="演示视图">
+      <nav className="view-tabs" aria-label="Demo views">
         <a
           href="#customer"
           aria-current={view === "customer" ? "page" : undefined}
         >
-          客户页面
+          Customer View
         </a>
         <a
           href="#provider"
           aria-current={view === "provider" ? "page" : undefined}
         >
-          服务商页面
+          Provider View
         </a>
         <a href="#demo" aria-current={view === "demo" ? "page" : undefined}>
-          双栏演示
+          Side-by-Side Demo
         </a>
       </nav>
       <div className="role-wallets">
         <div className="identity">
-          <strong>客户签名账户 · {account ? "已就绪" : "未授权"}</strong>
+          <strong>Customer Signing Account · {account ? "Ready" : "Not Authorized"}</strong>
           <label>
-            选择客户账户
+            Select Customer Account
             <select
-              aria-label="客户签名账户"
+              aria-label="Customer Signing Account"
               disabled={busy || !customers.length}
               value={account}
               onChange={(e) => setCustomerChoice(e.target.value)}
             >
-              {!customers.length && <option value="">请先授权客户账户</option>}
+              {!customers.length && <option value="">Authorize a customer account first</option>}
               {customers.map((a) => (
                 <option key={a} value={a}>
                   {a}
@@ -251,24 +251,24 @@ function App() {
               ))}
             </select>
           </label>
-          <small>购买、取消、调用 API 和领取退款使用此账户。</small>
+          <small>Use this account to purchase, cancel, call the API, and claim refunds.</small>
         </div>
         <div className="identity">
-          <strong>服务商签名账户 · {provider ? "已就绪" : "未授权"}</strong>
-          <span>{providerAddress || "正在读取合约角色…"}</span>
+          <strong>Provider Signing Account · {provider ? "Ready" : "Not Authorized"}</strong>
+          <span>{providerAddress || "Loading contract roles…"}</span>
           <small>
-            创建窗口、注资和故障控制使用此账户。
-            {!provider && "请在授权弹窗中同时勾选此账户。"}
+            Use this account to create windows, fund the pool, and control simulated failures.
+            {!provider && "Select this account as well in the permissions dialog."}
           </small>
         </div>
       </div>
       <p className="muted">
-        同一 MetaMask
-        可授权两个角色；每次操作自动指定对应签名账户，请核对钱包确认弹窗中的地址。无需手动切换当前账户。
+        One MetaMask
+        wallet can authorize both roles. Each action selects the appropriate signing account automatically. Verify the address in the wallet confirmation dialog; no manual account switching is needed.
       </p>
       {busy && (
         <div className="notice">
-          正在处理操作，请查看 MetaMask 弹窗或等待交易确认。
+          Processing your action. Check the MetaMask dialog or wait for transaction confirmation.
         </div>
       )}
       {error && (
@@ -283,17 +283,17 @@ function App() {
       )}
       {!state ? (
         <section>
-          <h2>等待服务启动</h2>
-          <p>在项目目录运行 npm run dev，然后连接本地账户。</p>
+          <h2>Waiting for Services</h2>
+          <p>Run npm run dev in the project directory, then connect your local accounts.</p>
         </section>
       ) : (
         <div className="role-board">
           <div className="metrics funds-panel">
             {[
-              ["合约余额 B", state.balance],
-              ["未结算预留 L", state.reserved],
-              ["待支付退款 C", state.claimable],
-              ["服务商可提", state.available],
+              ["Contract Balance B", state.balance],
+              ["Unsettled Reserves L", state.reserved],
+              ["Pending Refunds C", state.claimable],
+              ["Provider Withdrawable", state.available],
             ].map(([n, v]) => (
               <div key={n}>
                 <small>{n}</small>
@@ -305,17 +305,17 @@ function App() {
           </div>
           <section className="windows-panel">
             <div className="role-label">
-              {view === "provider" ? "服务运行状态" : "客户 · 购买与使用"}
+              {view === "provider" ? "Service Status" : "Customer · Purchase and Access"}
             </div>
             <div className="sectionhead">
-              <h2>{view === "provider" ? "服务窗口监测" : "选择服务套餐"}</h2>
+              <h2>{view === "provider" ? "Service Window Monitoring" : "Choose a Service Plan"}</h2>
               <span>
-                链上时间 {new Date(state.blockTime * 1000).toLocaleTimeString()}
+                On-chain time {new Date(state.blockTime * 1000).toLocaleTimeString()}
               </span>
             </div>
             <p className="muted">
-              每窗口 120 秒 / 24 个采样格；失败 ≥2 格退 10%，≥6 格退 25%，≥12
-              格全退。报告期限后未知按较高档结算。
+              Each window lasts 120 seconds with 24 sample slots. Failed slots: ≥2 refunds 10%, ≥6 refunds 25%, ≥12
+              refunds 100%. After the reporting deadline, unknown slots are settled at the upper refund rate.
             </p>
             <div className="windows">
               {state.windows.map((w: any) => {
@@ -338,14 +338,14 @@ function App() {
                       </span>
                     </div>
                     <div className="price">
-                      {amount(w.price)} <small>ETH / 周期</small>
+                      {amount(w.price)} <small>ETH / period</small>
                     </div>
                     <p>
                       {w.finalized
-                        ? `最终退款 ${Number(w.refundBps) / 100}%${w.usedFallback ? " · 证据不足兜底" : ""}`
+                        ? `Final refund ${Number(w.refundBps) / 100}%${w.usedFallback ? " · Insufficient evidence fallback" : ""}`
                         : w.cancelled
-                          ? "开始前取消，全额退款"
-                          : `${w.phase === 0 ? "距离开始" : w.phase === 1 ? "距离结束" : "报告剩余"} ${left} 秒`}
+                          ? "Cancelled before start; full refund"
+                          : `${w.phase === 0 ? "Starts in" : w.phase === 1 ? "Ends in" : "Reporting time left"} ${left} seconds`}
                     </p>
                     <div className="slots">
                       {Array.from({ length: 24 }, (_, i) => {
@@ -361,7 +361,7 @@ function App() {
                           <span
                             className={result}
                             key={i}
-                            title={`格 ${i}: ${result} ${sample?.httpStatus || ""} ${chainS || chainF ? "已上链" : "链下/未知"}`}
+                            title={`Slot ${i}: ${result} ${sample?.httpStatus || ""} ${chainS || chainF ? "On-chain" : "Off-chain / Unknown"}`}
                           >
                             {i + 1}
                           </span>
@@ -369,8 +369,8 @@ function App() {
                       })}
                     </div>
                     <small>
-                      S 正常 · F 故障 · U
-                      未知；颜色含链下观测，最终档位以链上结果为准。
+                      S Success · F Failure · U
+                      Unknown. Colors include off-chain observations; the final refund rate is determined on-chain.
                     </small>
                     <div className="buttons">
                       {view !== "provider" && (
@@ -385,7 +385,7 @@ function App() {
                             )
                           }
                         >
-                          购买套餐
+                          Purchase Plan
                         </button>
                       )}
                       <button
@@ -395,7 +395,7 @@ function App() {
                           action(() => tx("finalizeWindow", [w.id]))
                         }
                       >
-                        触发定案
+                        Finalize Window
                       </button>
                       {provider && view !== "customer" && (
                         <button
@@ -405,7 +405,7 @@ function App() {
                             action(() => tx("cancelWindow", [w.id]))
                           }
                         >
-                          取消窗口
+                          Cancel Window
                         </button>
                       )}
                     </div>
@@ -415,19 +415,19 @@ function App() {
             </div>
           </section>
           <section className="orders-panel">
-            <div className="role-label">客户 · 退款结果</div>
-            <h2>{view === "provider" ? "客户订单记录" : "订单与退款"}</h2>
+            <div className="role-label">Customer · Refund Results</div>
+            <h2>{view === "provider" ? "Customer Order Records" : "Orders and Refunds"}</h2>
             {!state.orders.length ? (
-              <p className="muted">还没有订单。请导入测试客户账户后购买。</p>
+              <p className="muted">No orders yet. Import a test customer account to make a purchase.</p>
             ) : (
               <div className="scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>订单 / 客户</th>
-                      <th>状态 / 原因</th>
-                      <th>退款</th>
-                      <th>操作</th>
+                      <th>Order / Customer</th>
+                      <th>Status / Reason</th>
+                      <th>Refund</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -440,9 +440,9 @@ function App() {
                       return (
                         <tr key={o.id}>
                           <td>
-                            #{o.id} · 窗口 {o.windowId}
+                            #{o.id} · Window {o.windowId}
                             <small className="block">
-                              {o.holder.slice(0, 8)}…{mine ? " · 我的" : ""}
+                              {o.holder.slice(0, 8)}…{mine ? " · Mine" : ""}
                             </small>
                           </td>
                           <td>
@@ -464,7 +464,7 @@ function App() {
                                       action(() => tx("cancelOrder", [o.id]))
                                     }
                                   >
-                                    取消订单
+                                    Cancel Order
                                   </button>
                                 )}
                               {mine &&
@@ -491,7 +491,7 @@ function App() {
                                       })
                                     }
                                   >
-                                    调用 API
+                                    Call API
                                   </button>
                                 )}
                               {Number(o.status) === 0 &&
@@ -502,7 +502,7 @@ function App() {
                                       action(() => tx("settleOrder", [o.id]))
                                     }
                                   >
-                                    结算
+                                    Settle
                                   </button>
                                 )}
                               {Number(o.status) === 2 && (
@@ -512,7 +512,7 @@ function App() {
                                     action(() => tx("payRefund", [o.id]))
                                   }
                                 >
-                                  领取／触发付款
+                                  Claim / Trigger Payment
                                 </button>
                               )}
                               {mine && Number(o.status) === 2 && (
@@ -522,7 +522,7 @@ function App() {
                                   onClick={() =>
                                     action(async () => {
                                       if (!recipient)
-                                        throw Error("请先填写下方收款地址");
+                                        throw Error("Enter the recipient address below first");
                                       await tx("setRecipient", [
                                         o.id,
                                         recipient,
@@ -530,7 +530,7 @@ function App() {
                                     })
                                   }
                                 >
-                                  更新收款地址
+                                  Update Recipient
                                 </button>
                               )}
                             </div>
@@ -543,28 +543,28 @@ function App() {
               </div>
             )}
             <input
-              placeholder="仅退款失败恢复时填写新收款地址；只有订单持有人可以修改"
+              placeholder="Enter a new recipient address only to recover a failed refund; only the order holder can change it"
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
             />
           </section>
           <section className="provider-panel">
-            <div className="role-label">服务商 · 履约与运维</div>
+            <div className="role-label">Provider · Service Operations</div>
             <div className="sectionhead">
-              <h2>服务商控制台</h2>
+              <h2>Provider Console</h2>
               <span
                 className={"pill " + (state.mode === "normal" ? "p1" : "p4")}
               >
-                {state.mode === "normal" ? "API 正常 200" : "API 故障 503"}
+                {state.mode === "normal" ? "API Healthy 200" : "API Failure 503"}
               </span>
             </div>
             <p className="muted">
               {provider
-                ? "服务商已连接：创建窗口后，客户即可购买；服务期间可切换 API 状态。"
-                : "服务商账户尚未授权。点击顶部“授权两个角色”，同时勾选客户与下方服务商账户。"}
+                ? "Provider connected: create a window to enable purchases. You can change the API status during the service period."
+                : "Provider account not authorized. Click Authorize Both Roles at the top and select both the customer and provider accounts shown below."}
             </p>
             <p className="mono">
-              服务商账户：{state.deployment.roles.provider}
+              Provider account: {state.deployment.roles.provider}
             </p>
             <div className="buttons">
               <button
@@ -573,7 +573,7 @@ function App() {
                   action(() => tx("fundPool", [{ value: parseEther("1") }]))
                 }
               >
-                注资 1 ETH
+                Fund Pool with 1 ETH
               </button>
               <button
                 disabled={busy || !provider}
@@ -591,7 +591,7 @@ function App() {
                   })
                 }
               >
-                新建窗口 · 60 秒后开始
+                New Window · Starts in 60 Seconds
               </button>
               <button
                 className="secondary"
@@ -600,7 +600,7 @@ function App() {
                   action(() => tx("setSalesPaused", [!state.salesPaused]))
                 }
               >
-                {state.salesPaused ? "恢复销售" : "暂停新销售"}
+                {state.salesPaused ? "Resume Sales" : "Pause New Sales"}
               </button>
               <button
                 className="secondary"
@@ -611,7 +611,7 @@ function App() {
                   )
                 }
               >
-                提取可用资金
+                Withdraw Available Funds
               </button>
               <button
                 disabled={busy || !provider}
@@ -627,24 +627,24 @@ function App() {
                       { mode: state.mode === "normal" ? "failure" : "normal" },
                       token,
                     );
-                    setNotice("模拟 API 模式已更新");
+                    setNotice("Mock API mode updated");
                   })
                 }
               >
-                {state.mode === "normal" ? "注入 503 故障" : "恢复正常"}
+                {state.mode === "normal" ? "Inject 503 Failure" : "Restore Normal Service"}
               </button>
             </div>
           </section>
           <section className="details-panel">
             <details>
-              <summary>技术详情与交易记录</summary>
+              <summary>Technical Details and Transactions</summary>
               <p className="mono">
-                链 ID: 31337
+                Chain ID: 31337
                 <br />
-                合约: {state.deployment.address}
+                Contract: {state.deployment.address}
               </p>
               <details>
-                <summary>测试角色地址（私钥不展示）</summary>
+                <summary>Test Role Addresses (Private Keys Hidden)</summary>
                 {Object.entries(state.deployment.roles).map(([k, v]) => (
                   <p className="mono" key={k}>
                     {k}: {String(v)}
@@ -653,20 +653,20 @@ function App() {
               </details>
               {txs.map((t) => (
                 <p className="mono" key={t}>
-                  已确认 {t}
+                  Confirmed {t}
                 </p>
               ))}
               <p className="muted">
-                本地链没有公共区块浏览器。自动交易可在终端日志与 npm run status
-                中核对。
+                The local chain has no public block explorer. Check automated transactions in the terminal logs and npm run status
+                output.
               </p>
             </details>
           </section>
         </div>
       )}
       <footer>
-        原型验证的是规则与资金执行。Oracle
-        的真实性、网络归因和商业条款仍有明确边界。
+        This prototype validates rules and fund execution. Oracle
+        truthfulness, network fault attribution, and commercial terms remain subject to explicit limitations.
       </footer>
     </main>
   );

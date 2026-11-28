@@ -16,12 +16,12 @@ export async function requireAuthorized(
   ethereum: { request: (args: { method: string }) => Promise<any> },
   address: string,
 ) {
-  if (!address) throw Error("请先授权并选择该角色的账户");
+  if (!address) throw Error("Please authorize and select an account for this role first");
   const accounts: string[] = await ethereum.request({ method: "eth_accounts" });
   if (!authorizedAddress(accounts, address))
-    throw Error("该角色账户未获网站授权，请点击“授权两个角色”重新勾选账户");
+    throw Error("This role's account is not authorized for this site. Click Authorize Both Roles and select the account again");
   const chain = await ethereum.request({ method: "eth_chainId" });
-  if (BigInt(chain) !== 31337n) throw Error("请切换到 SLA Local（31337）");
+  if (BigInt(chain) !== 31337n) throw Error("Please switch to SLA Local (31337)");
   return address;
 }
 
@@ -50,8 +50,8 @@ export function walletErrorMessage(error: any): string {
   );
   if (nonce)
     return (
-      "本地链与钱包交易序号不一致。即使没有待确认弹窗，钱包也可能保留旧序号。请在 MetaMask 选择该测试账户及 SLA Local，在设置 → 开发者工具（旧版为高级）清除活动和 nonce 数据，再刷新重试。不要重置整个钱包。底层错误：" +
+      "The local chain and wallet transaction nonces are out of sync. The wallet may retain an old nonce even without a pending confirmation dialog. In MetaMask, select this test account and SLA Local, then clear activity and nonce data under Settings → Developer tools (Advanced in older versions). Refresh and retry. Do not reset the entire wallet. Underlying error: " +
       nonce
     );
-  return messages[0] || error?.shortMessage || "钱包操作失败";
+  return messages[0] || error?.shortMessage || "Wallet operation failed";
 }

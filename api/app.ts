@@ -204,7 +204,7 @@ export async function createApp(
       return;
     }
     res.json({
-      output: "这是模拟 AI API 的固定回答。",
+      output: "This is a fixed response from the simulated AI API.",
       model: "local-mock-v1",
     });
   });
