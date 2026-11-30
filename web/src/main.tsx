@@ -582,7 +582,7 @@ function App() {
                     const signer = await wallet("provider");
                     const block = await signer.provider.getBlock("latest");
                     await tx("createWindow", [
-                      state.windows[0].serviceId,
+                      state.serviceId,
                       state.rulesHash,
                       parseEther("0.01"),
                       block!.timestamp + 60,

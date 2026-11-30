@@ -9,6 +9,7 @@ import {
   windowDto,
   orderDto,
   RULE_HASH,
+  SERVICE_ID,
   jsonSafe,
 } from "../shared/runtime.js";
 
@@ -126,6 +127,7 @@ export async function createApp(
         orders,
         mode,
         rulesHash: RULE_HASH,
+        serviceId: SERVICE_ID,
       }),
     );
   });
